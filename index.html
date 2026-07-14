@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jadwal Bimbingan</title>
+  
+  <!-- Memuat Firebase SDK (Legacy/Compat Version untuk kemudahan integrasi statis) -->
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+  <style>
+    :root{
+      --paper:#FAF7F1;
+      --paper-raised:#FFFFFF;
+      --ink:#20281F;
+      --ink-soft:#5B6459;
+      --line:#DCD5C4;
+      --teal:#2F5C4E;
+      --teal-soft:#E4EEE9;
+      --clay:#B9713B;
+      --clay-soft:#F5E6D8;
+      --moss:#5E7A4C;
+      --moss-soft:#E9EFE0;
+      --red:#A6462E;
+      --red-soft:#F4E1DB;
+      --font-display:'Fraunces',Georgia,serif;
+      --font-body:'IBM Plex Sans',system-ui,sans-serif;
+      --font-mono:'IBM Plex Mono',monospace;
+    }
+    *{box-sizing:border-box;}
+    body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--font-body);}
+    .app{max-width:1180px;margin:0 auto;padding:28px 22px 80px;}
+
+    /* header */
+    .masthead{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;
+      border-bottom:2px solid var(--ink);padding-bottom:16px;margin-bottom:22px;flex-wrap:wrap;}
+    .masthead-left{display:flex;align-items:baseline;gap:14px;}
+    .masthead h1{font-family:var(--font-display);font-weight:600;font-size:30px;margin:0;letter-spacing:-0.01em;}
+    .masthead .sub{font-size:12.5px;color:var(--ink-soft);font-family:var(--font-mono);letter-spacing:.02em;}
+    .river{height:10px;width:120px;flex-shrink:0;}
+
+    .btn{font-family:var(--font-body);font-weight:600;font-size:13.5px;border:1.5px solid var(--ink);
+      background:var(--ink);color:var(--paper);padding:9px 16px;border-radius:7px;cursor:pointer;
+      transition:transform .12s ease, box-shadow .12s ease;}
+    .btn:hover{transform:translateY(-1px);box-shadow:0 3px 0 rgba(32,40,31,.18);}
+    .btn:active{transform:translateY(0);box-shadow:none;}
+    .btn.ghost{background:transparent;color:var(--ink);}
+    .btn.small{padding:6px 11px;font-size:12.5px;border-radius:6px;}
+
+    /* stats */
+    .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:26px;}
+    .stat{background:var(--paper-raised);border:1px solid var(--line);border-radius:10px;padding:14px 16px;}
+    .stat .n{font-family:var(--font-display);font-size:28px;font-weight:600;line-height:1;}
+    .stat .l{font-size:11.5px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.06em;margin-top:6px;}
+    .stat.tinggi .n{color:var(--red);}
+    .stat.terjadwal .n{color:var(--teal);}
+    .stat.selesai .n{color:var(--moss);}
+
+    /* tabs */
+    .tabs{display:flex;gap:6px;margin-bottom:18px;border-bottom:1px solid var(--line);}
+    .tab{font-family:var(--font-body);font-weight:600;font-size:13.5px;padding:9px 14px;cursor:pointer;
+      color:var(--ink-soft);border-bottom:2px solid transparent;margin-bottom:-1px;}
+    .tab.active{color:var(--ink);border-bottom-color:var(--teal);}
+
+    .toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap;}
+    .toolbar input[type=text], .toolbar select{
+      font-family:var(--font-body);font-size:13.5px;padding:8px 10px;border:1px solid var(--line);
+      border-radius:7px;background:var(--paper-raised);color:var(--ink);}
+    .toolbar input[type=text]{flex:1;min-width:160px;}
+    .spacer{flex:1;}
+
+    /* queue list */
+    .queue{display:flex;flex-direction:column;gap:9px;}
+    .card{background:var(--paper-raised);border:1px solid var(--line);border-radius:10px;
+      padding:13px 15px;display:flex;align-items:center;gap:14px;}
+    .card .prio-bar{width:4px;align-self:stretch;border-radius:3px;flex-shrink:0;}
+    .prio-Tinggi{background:var(--red);}
+    .prio-Sedang{background:var(--clay);}
+    .prio-Rendah{background:var(--moss);}
+    .card .main{flex:1;min-width:0;}
+    .card .nama{font-weight:600;font-size:14.5px;}
+    .card .meta{font-size:12px;color:var(--ink-soft);margin-top:3px;}
+    .tag{display:inline-block;font-size:10.5px;font-family:var(--font-mono);padding:2px 7px;
+      border-radius:20px;margin-right:6px;letter-spacing:.02em;}
+    .tag.jenis{background:var(--teal-soft);color:var(--teal);}
+    .tag.prio-tag-Tinggi{background:var(--red-soft);color:var(--red);}
+    .tag.prio-tag-Sedang{background:var(--clay-soft);color:var(--clay);}
+    .tag.prio-tag-Rendah{background:var(--moss-soft);color:var(--moss);}
+    .card .catatan{font-size:12.5px;color:var(--ink-soft);margin-top:5px;font-style:italic;}
+    .card .actions{display:flex;gap:7px;flex-shrink:0;}
+    .status-pill{font-size:11px;font-family:var(--font-mono);padding:4px 9px;border-radius:20px;flex-shrink:0;}
+    .status-Menunggu{background:var(--clay-soft);color:var(--clay);}
+    .status-Terjadwal{background:var(--teal-soft);color:var(--teal);}
+    .status-Selesai{background:var(--moss-soft);color:var(--moss);}
+    .empty{text-align:center;padding:50px 20px;color:var(--ink-soft);}
+    .empty .glyph{font-size:30px;margin-bottom:8px;}
+
+    /* calendar */
+    .cal-nav{display:flex;align-items:center;gap:10px;margin-bottom:14px;}
+    .cal-nav .label{font-family:var(--font-display);font-size:17px;font-weight:600;}
+    .cal-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--paper-raised);}
+    .cal-grid{display:grid;grid-template-columns:56px repeat(6,1fr);min-width:760px;}
+    .cal-head{padding:9px 6px;text-align:center;font-family:var(--font-mono);font-size:11.5px;
+      color:var(--ink-soft);border-bottom:1px solid var(--line);border-left:1px solid var(--line);}
+    .cal-head.today{color:var(--teal);font-weight:700;}
+    .cal-head:first-child{border-left:none;}
+    .cal-time{padding:8px 6px;text-align:right;font-family:var(--font-mono);font-size:10.5px;
+      color:var(--ink-soft);border-top:1px solid var(--line);}
+    .cal-cell{border-top:1px solid var(--line);border-left:1px solid var(--line);min-height:46px;
+      padding:3px;position:relative;cursor:pointer;}
+    .cal-cell:hover{background:var(--teal-soft);}
+    .cal-slot{background:var(--teal);color:#fff;border-radius:6px;padding:4px 6px;font-size:11px;
+      line-height:1.25;cursor:pointer;}
+    .cal-slot.Selesai{background:var(--moss);}
+    .cal-slot .t{font-family:var(--font-mono);opacity:.85;font-size:9.5px;}
+
+    /* modal */
+    .overlay{position:fixed;inset:0;background:rgba(32,40,31,.45);display:flex;align-items:center;
+      justify-content:center;z-index:50;padding:20px;}
+    .modal{background:var(--paper-raised);border-radius:14px;padding:26px;width:100%;max-width:440px;
+      max-height:88vh;overflow-y:auto;}
+    .modal h2{font-family:var(--font-display);font-size:20px;margin:0 0 16px;}
+    .field{margin-bottom:13px;}
+    .field label{display:block;font-size:12px;font-weight:600;color:var(--ink-soft);margin-bottom:5px;
+      text-transform:uppercase;letter-spacing:.04em;}
+    .field input,.field select,.field textarea{width:100%;font-family:var(--font-body);font-size:14px;
+      padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);}
+    .field textarea{resize:vertical;min-height:56px;font-family:var(--font-body);}
+    .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px;}
+    .warn{background:var(--red-soft);color:var(--red);font-size:12px;padding:8px 10px;border-radius:7px;margin-bottom:12px;}
+
+    @media (max-width:640px){
+      .stats{grid-template-columns:repeat(2,1fr);}
+      .card{flex-wrap:wrap;}
+    }
+  </style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <div class="masthead">
+    <div class="masthead-left">
+      <div>
+        <h1>Jadwal Bimbingan</h1>
+        <div class="sub">TEKNIK LINGKUNGAN · UNIVERSITAS LAMPUNG</div>
+      </div>
+    </div>
+    <button class="btn" id="btnAdd">+ Tambah Mahasiswa</button>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="antrian">Antrian</div>
+    <div class="tab" data-tab="kalender">Kalender Minggu</div>
+  </div>
+
+  <div id="viewAntrian">
+    <div class="toolbar">
+      <input type="text" id="search" placeholder="Cari nama mahasiswa...">
+      <select id="filterJenis">
+        <option value="">Semua Jenis</option>
+        <option>Skripsi</option>
+        <option>Kerja Praktik</option>
+        <option>Revisi Tugas</option>
+        <option>Konsultasi Lain</option>
+      </select>
+      <select id="filterStatus">
+        <option value="">Semua Status</option>
+        <option>Menunggu</option>
+        <option>Terjadwal</option>
+        <option>Selesai</option>
+      </select>
+    </div>
+    <div class="queue" id="queueList"></div>
+  </div>
+
+  <div id="viewKalender" style="display:none;">
+    <div class="cal-nav">
+      <button class="btn ghost small" id="prevWeek">← Minggu Lalu</button>
+      <div class="label" id="weekLabel"></div>
+      <button class="btn ghost small" id="nextWeek">Minggu Depan →</button>
+      <div class="spacer"></div>
+      <button class="btn ghost small" id="thisWeek">Minggu Ini</button>
+    </div>
+    <div class="cal-wrap"><div class="cal-grid" id="calGrid"></div></div>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" style="display:none;">
+  <div class="modal" id="modalBody"></div>
+</div>
+
+<script>
+(function(){
+  // -------------------------------------------------------------------------
+  // KONFIGURASI FIREBASE ANDA (Sudah Diperbaiki)
+  // -------------------------------------------------------------------------
+  const firebaseConfig = {
+    apiKey: "AIzaSyApIKuVTwR3GixDj21KfvyRYw7UZ8oSc2Y",
+    authDomain: "jadwal-bimbingan-6b26d.firebaseapp.com",
+    projectId: "jadwal-bimbingan-6b26d",
+    storageBucket: "jadwal-bimbingan-6b26d.firebasestorage.app",
+    messagingSenderId: "708186145395",
+    appId: "1:708186145395:web:b597737858fa078585a006",
+    measurementId: "G-BXXJKND5NR",
+    databaseURL: "https://jadwal-bimbingan-6b26d-default-rtdb.firebaseio.com"
+  };
+
+  // Inisialisasi Firebase
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  // -------------------------------------------------------------------------
+
+  let data = [];
+  let weekOffset = 0;
+  let activeTab = 'antrian';
+  let editingId = null;
+
+  const JENIS_LIST = ['Skripsi','Kerja Praktik','Revisi Tugas','Konsultasi Lain'];
+  const HOURS = [7,8,9,10,11,12,13,14,15,16];
+  const DAY_NAMES = ['Sen','Sel','Rab','Kam','Jum','Sab'];
+
+  function uid(){ return 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+
+  // LOAD DATA DARI FIREBASE SECARA REALTIME
+  function load(){
+    db.ref('bimbingan').on('value', (snapshot) => {
+      const fbData = snapshot.val();
+      data = fbData ? Object.values(fbData) : [];
+      render();
+    }, (error) => {
+      console.error("Gagal memuat data Firebase:", error);
+    });
+  }
+
+  // SIMPAN DATA KE FIREBASE
+  function save(){
+    const dataObj = {};
+    data.forEach(item => {
+      dataObj[item.id] = item;
+    });
+
+    db.ref('bimbingan').set(dataObj)
+      .catch((e) => { console.error('Gagal menyimpan ke Firebase', e); });
+  }
+
+  function startOfWeek(offset){
+    const now = new Date();
+    const day = (now.getDay() + 6) % 7; // Mon=0
+    const monday = new Date(now); monday.setDate(now.getDate() - day + offset*7);
+    monday.setHours(0,0,0,0);
+    return monday;
+  }
+  
+  function fmtDate(d){
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  }
+  
+  function isToday(d){ const t=new Date(); return fmtDate(d)===fmtDate(t); }
+
+  function el(tag, cls, html){
+    const e = document.createElement(tag);
+    if(cls) e.className = cls;
+    if(html!==undefined) e.innerHTML = html;
+    return e;
+  }
+
+  function renderStats(){
+    const stats = document.getElementById('stats');
+    const menunggu = data.filter(d=>d.status==='Menunggu').length;
+    const tinggi = data.filter(d=>d.status==='Menunggu' && d.prioritas==='Tinggi').length;
+    const wk = startOfWeek(0), wkEnd = new Date(wk); wkEnd.setDate(wk.getDate()+6);
+    const terjadwalMinggu = data.filter(d=>{
+      if(d.status!=='Terjadwal' || !d.tanggal) return false;
+      const dt = new Date(d.tanggal+'T00:00:00');
+      return dt>=wk && dt<=wkEnd;
+    }).length;
+    const now = new Date();
+    const selesaiBulan = data.filter(d=>{
+      if(d.status!=='Selesai' || !d.tanggal) return false;
+      const dt = new Date(d.tanggal+'T00:00:00');
+      return dt.getMonth()===now.getMonth() && dt.getFullYear()===now.getFullYear();
+    }).length;
+    stats.innerHTML = '';
+    const items = [
+      ['Menunggu Jadwal', menunggu, ''],
+      ['Prioritas Tinggi', tinggi, 'tinggi'],
+      ['Terjadwal Minggu Ini', terjadwalMinggu, 'terjadwal'],
+      ['Selesai Bulan Ini', selesaiBulan, 'selesai'],
+    ];
+    items.forEach(([label,n,cls])=>{
+      const s = el('div','stat '+cls);
+      s.innerHTML = '<div class="n">'+n+'</div><div class="l">'+label+'</div>';
+      stats.appendChild(s);
+    });
+  }
+
+  function renderQueue(){
+    const list = document.getElementById('queueList');
+    const search = document.getElementById('search').value.toLowerCase();
+    const fJenis = document.getElementById('filterJenis').value;
+    const fStatus = document.getElementById('filterStatus').value;
+    const prioOrder = {Tinggi:0, Sedang:1, Rendah:2};
+
+    let items = data.filter(d=>{
+      if(search && !d.nama.toLowerCase().includes(search)) return false;
+      if(fJenis && d.jenis!==fJenis) return false;
+      if(fStatus && d.status!==fStatus) return false;
+      return true;
+    });
+    items.sort((a,b)=>{
+      if(a.status!==b.status){
+        const order = {Menunggu:0, Terjadwal:1, Selesai:2};
+        return order[a.status]-order[b.status];
+      }
+      if(a.prioritas!==b.prioritas) return prioOrder[a.prioritas]-prioOrder[b.prioritas];
+      return (a.tanggal||'9999').localeCompare(b.tanggal||'9999');
+    });
+
+    list.innerHTML = '';
+    if(items.length===0){
+      const e = el('div','empty');
+      e.innerHTML = '<div class="glyph">◌</div>Belum ada mahasiswa di antrian. Klik "Tambah Mahasiswa" untuk mulai.';
+      list.appendChild(e);
+      return;
+    }
+    items.forEach(d=>{
+      const card = el('div','card');
+      const bar = el('div','prio-bar prio-'+d.prioritas);
+      card.appendChild(bar);
+
+      const main = el('div','main');
+      let jadwalTxt = '';
+      if(d.status!=='Menunggu' && d.tanggal){
+        jadwalTxt = ' · ' + d.tanggal + (d.jam? ' pukul '+d.jam : '');
+      }
+      main.innerHTML = '<div class="nama">'+escapeHtml(d.nama)+(d.npm? ' <span style="font-weight:400;color:var(--ink-soft);font-size:12px;">('+escapeHtml(d.npm)+')</span>':'')+'</div>'+
+        '<div class="meta"><span class="tag jenis">'+d.jenis+'</span><span class="tag prio-tag-'+d.prioritas+'">'+d.prioritas+'</span>'+escapeHtml(d.topik||'')+jadwalTxt+'</div>'+
+        (d.catatan? '<div class="catatan">'+escapeHtml(d.catatan)+'</div>' : '');
+      card.appendChild(main);
+
+      const pill = el('span','status-pill status-'+d.status, d.status);
+      card.appendChild(pill);
+
+      const actions = el('div','actions');
+      if(d.status==='Menunggu'){
+        const b = el('button','btn small','Jadwalkan');
+        b.onclick = ()=>openScheduleModal(d.id);
+        actions.appendChild(b);
+      }
+      if(d.status==='Terjadwal'){
+        const b = el('button','btn small ghost','Tandai Selesai');
+        b.onclick = ()=>{ d.status='Selesai'; save(); };
+        actions.appendChild(b);
+      }
+      const edit = el('button','btn small ghost','Edit');
+      edit.onclick = ()=>openEditModal(d.id);
+      actions.appendChild(edit);
+      const del = el('button','btn small ghost','Hapus');
+      del.style.color = 'var(--red)';
+      del.onclick = ()=>{ if(confirm('Hapus data '+d.nama+'?')){ data = data.filter(x=>x.id!==d.id); save(); } };
+      actions.appendChild(del);
+      card.appendChild(actions);
+
+      list.appendChild(card);
+    });
+  }
+
+  function escapeHtml(s){
+    return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function renderCalendar(){
+    const grid = document.getElementById('calGrid');
+    const monday = startOfWeek(weekOffset);
+    const days = [];
+    for(let i=0;i<6;i++){ const d = new Date(monday); d.setDate(monday.getDate()+i); days.push(d); }
+    const label = document.getElementById('weekLabel');
+    const endD = days[5];
+    label.textContent = monday.toLocaleDateString('id-ID',{day:'numeric',month:'short'}) + ' – ' + endD.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+
+    grid.innerHTML = '';
+    grid.appendChild(el('div','cal-head',''));
+    days.forEach(d=>{
+      const h = el('div','cal-head'+(isToday(d)?' today':''), DAY_NAMES[d.getDay()===0?6:d.getDay()-1]+'<br>'+d.getDate());
+      grid.appendChild(h);
+    });
+
+    HOURS.forEach(hour=>{
+      grid.appendChild(el('div','cal-time', String(hour).padStart(2,'0')+':00'));
+      days.forEach(d=>{
+        const cell = el('div','cal-cell');
+        const dateStr = fmtDate(d);
+        const slotItems = data.filter(x=>x.status!=='Menunggu' && x.tanggal===dateStr && x.jam && parseInt(x.jam.split(':')[0])===hour);
+        if(slotItems.length===0){
+          cell.onclick = ()=> openQuickAssign(dateStr, String(hour).padStart(2,'0')+':00');
+        }
+        slotItems.forEach(item=>{
+          const s = el('div','cal-slot '+item.status);
+          s.innerHTML = '<div class="t">'+item.jam+'</div>'+escapeHtml(item.nama);
+          s.onclick = (ev)=>{ ev.stopPropagation(); openEditModal(item.id); };
+          cell.appendChild(s);
+        });
+        grid.appendChild(cell);
+      });
+    });
+  }
+
+  function openQuickAssign(dateStr, jam){
+    const waiting = data.filter(d=>d.status==='Menunggu');
+    if(waiting.length===0){
+      alert('Tidak ada mahasiswa yang menunggu jadwal. Tambahkan mahasiswa terlebih dahulu di tab Antrian.');
+      return;
+    }
+    const body = document.getElementById('modalBody');
+    let optionsHtml = waiting.map(d=>'<option value="'+d.id+'">'+escapeHtml(d.nama)+' — '+d.jenis+'</option>').join('');
+    body.innerHTML = '<h2>Jadwalkan Slot</h2>'+
+      '<div class="field"><label>Tanggal &amp; Jam</label><input type="text" value="'+dateStr+' · '+jam+'" disabled></div>'+
+      '<div class="field"><label>Pilih Mahasiswa (Antrian)</label><select id="qaStudent">'+optionsHtml+'</select></div>'+
+      '<div class="modal-actions"><button class="btn ghost small" id="qaCancel">Batal</button><button class="btn small" id="qaSave">Jadwalkan</button></div>';
+    document.getElementById('overlay').style.display = 'flex';
+    document.getElementById('qaCancel').onclick = closeModal;
+    document.getElementById('qaSave').onclick = ()=>{
+      const id = document.getElementById('qaStudent').value;
+      const d = data.find(x=>x.id===id);
+      d.status = 'Terjadwal'; d.tanggal = dateStr; d.jam = jam;
+      save(); closeModal();
+    };
+  }
+
+  function openScheduleModal(id){
+    const d = data.find(x=>x.id===id);
+    const body = document.getElementById('modalBody');
+    body.innerHTML = '<h2>Jadwalkan: '+escapeHtml(d.nama)+'</h2>'+
+      '<div class="row2">'+
+      '<div class="field"><label>Tanggal</label><input type="date" id="schedDate"></div>'+
+      '<div class="field"><label>Jam</label><input type="time" id="schedJam" value="09:00"></div>'+
+      '</div>'+
+      '<div id="conflictWarn"></div>'+
+      '<div class="modal-actions"><button class="btn ghost small" id="schedCancel">Batal</button><button class="btn small" id="schedSave">Simpan</button></div>';
+    document.getElementById('overlay').style.display = 'flex';
+    document.getElementById('schedCancel').onclick = closeModal;
+    document.getElementById('schedSave').onclick = ()=>{
+      const tanggal = document.getElementById('schedDate').value;
+      const jam = document.getElementById('schedJam').value;
+      if(!tanggal || !jam){ alert('Isi tanggal dan jam terlebih dahulu.'); return; }
+      const conflict = data.find(x=>x.id!==id && x.status==='Terjadwal' && x.tanggal===tanggal && x.jam===jam);
+      if(conflict && !confirm('Slot ini sudah dipakai oleh '+conflict.nama+'. Tetap jadwalkan?')) return;
+      d.status='Terjadwal'; d.tanggal=tanggal; d.jam=jam;
+      save(); closeModal();
+    };
+  }
+
+  function openAddModal(){
+    editingId = null;
+    const body = document.getElementById('modalBody');
+    body.innerHTML = formHtml({});
+    document.getElementById('overlay').style.display = 'flex';
+    bindFormEvents();
+  }
+
+  function openEditModal(id){
+    editingId = id;
+    const d = data.find(x=>x.id===id);
+    const body = document.getElementById('modalBody');
+    body.innerHTML = formHtml(d);
+    document.getElementById('overlay').style.display = 'flex';
+    bindFormEvents();
+  }
+
+  function formHtml(d){
+    d = d || {};
+    const jenisOpts = JENIS_LIST.map(j=>'<option'+(d.jenis===j?' selected':'')+'>'+j+'</option>').join('');
+    const prioOpts = ['Tinggi','Sedang','Rendah'].map(p=>'<option'+(d.prioritas===p?' selected':'')+'>'+p+'</option>').join('');
+    return '<h2>'+(editingId? 'Edit Data Mahasiswa' : 'Tambah Mahasiswa')+'</h2>'+
+      '<div class="field"><label>Nama Mahasiswa</label><input type="text" id="fNama" value="'+escapeHtml(d.nama||'')+'" placeholder="Nama lengkap"></div>'+
+      '<div class="field"><label>NPM (opsional)</label><input type="text" id="fNpm" value="'+escapeHtml(d.npm||'')+'"></div>'+
+      '<div class="row2">'+
+        '<div class="field"><label>Jenis Bimbingan</label><select id="fJenis">'+jenisOpts+'</select></div>'+
+        '<div class="field"><label>Prioritas</label><select id="fPrio">'+prioOpts+'</select></div>'+
+      '</div>'+
+      '<div class="field"><label>Topik / Judul</label><input type="text" id="fTopik" value="'+escapeHtml(d.topik||'')+'" placeholder="mis. Bab 4 - Analisis Data"></div>'+
+      '<div class="field"><label>Catatan Revisi / Kebutuhan</label><textarea id="fCatatan">'+escapeHtml(d.catatan||'')+'</textarea></div>'+
+      '<div class="modal-actions"><button class="btn ghost small" id="formCancel">Batal</button><button class="btn small" id="formSave">Simpan</button></div>';
+  }
+
+  function bindFormEvents(){
+    document.getElementById('formCancel').onclick = closeModal;
+    document.getElementById('formSave').onclick = ()=>{
+      const nama = document.getElementById('fNama').value.trim();
+      if(!nama){ alert('Nama mahasiswa wajib diisi.'); return; }
+      const payload = {
+        nama,
+        npm: document.getElementById('fNpm').value.trim(),
+        jenis: document.getElementById('fJenis').value,
+        prioritas: document.getElementById('fPrio').value,
+        topik: document.getElementById('fTopik').value.trim(),
+        catatan: document.getElementById('fCatatan').value.trim(),
+      };
+      if(editingId){
+        const d = data.find(x=>x.id===editingId);
+        Object.assign(d, payload);
+      } else {
+        data.push(Object.assign({id: uid(), status:'Menunggu', tanggal:'', jam:''}, payload));
+      }
+      save(); closeModal();
+    };
+  }
+
+  function closeModal(){ document.getElementById('overlay').style.display='none'; editingId=null; }
+
+  function render(){
+    renderStats();
+    if(activeTab==='antrian'){ renderQueue(); }
+    else { renderCalendar(); }
+  }
+
+  // events listeners
+  document.getElementById('btnAdd').onclick = openAddModal;
+  document.querySelectorAll('.tab').forEach(t=>{
+    t.onclick = ()=>{
+      document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+      t.classList.add('active');
+      activeTab = t.dataset.tab;
+      document.getElementById('viewAntrian').style.display = activeTab==='antrian' ? '' : 'none';
+      document.getElementById('viewKalender').style.display = activeTab==='kalender' ? '' : 'none';
+      render();
+    };
+  });
+  document.getElementById('search').oninput = renderQueue;
+  document.getElementById('filterJenis').onchange = renderQueue;
+  document.getElementById('filterStatus').onchange = renderQueue;
+  document.getElementById('prevWeek').onclick = ()=>{ weekOffset--; renderCalendar(); };
+  document.getElementById('nextWeek').onclick = ()=>{ weekOffset++; renderCalendar(); };
+  document.getElementById('thisWeek').onclick = ()=>{ weekOffset=0; renderCalendar(); };
+  document.getElementById('overlay').addEventListener('click', (e)=>{ if(e.target.id==='overlay') closeModal(); });
+
+  // Jalankan load data pertama kali
+  load();
+})();
+</script>
+</body>
+</html>
